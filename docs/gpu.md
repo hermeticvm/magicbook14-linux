@@ -1,0 +1,126 @@
+# GPU: the xe GuC scheduler wedge, and the driver overlay that recovers it
+
+The iGPU is `8086:7d55` (Meteor Lake), bound to `xe` by kernel command line
+(`i915.force_probe=!7d55 xe.force_probe=7d55` — see the driver note in the
+display doc). Since the switch from `i915`, the GuC — the microcontroller
+that schedules GPU work — intermittently stops doing its job while staying
+reachable. This is a driver-level failure, independent of the display stack
+the display doc covers.
+
+## The failure, as logged
+
+Three signatures, all one device-level cause, all at idle:
+
+1. `Timedout job ... not started` — a job the GuC accepted but never
+   scheduled. Kernel 7.2.8 recovers with a full GT0 reset, which kills the
+   compositor's render context; Hyprland 0.56.2 then aborts on its own GL
+   assert (`Render::GL::CHyprOpenGLImpl::begin()`). Three compositor
+   crashes in one week, plus one evening with seven unstarted-job timeouts
+   in 13 minutes that even GT0 resets did not clear — that one ended in a
+   reboot.
+2. `*ERROR* TLB invalidation fence timeout, seqno=N recv=N-1` — 45 events
+   across five boots. 7.2.8's fence TDR completes the timed-out fence with
+   `-ETIME` and does nothing else, so the GuC stays wedged and rendering
+   stalls for the fence timeout on every subsequent invalidation. This is
+   the multi-second pointer lag.
+3. Follow-on GT0 hangs, plausibly stale TLBs: the fence is errored while the
+   invalidation it belonged to never completed, and the memory it protected
+   is then freed with translations possibly still cached.
+
+Attribution of the job timeouts: ghostty 9×, Hyprland 3×, brave 2× — but
+ghostty is just the client most consistently on the GPU; Hyprland's entries
+are collateral (its context dies with the GT reset, never the solo first
+timeout).
+
+## What the devcoredump proves
+
+Captured at one `not started` hang (GT0, `guc_id=74`, ghostty's render
+context):
+
+| Field | Value | Meaning |
+|---|---|---|
+| H2G CTB | `broken: 0`, head/tail consistent, GuC consumed all | requests delivered |
+| G2H CTB | `broken: 0`, `g2h outstanding: 0` | transport healthy, no lost acks queued |
+| Context LRC head/tail | 4228 / 4400 | the job is written and armed in the ring |
+| GuC firmware | 70.53.0 = wanted | newest `mtl_guc_70.bin` that exists upstream |
+
+GuC has the work and ignores it, while its message channel is alive. That
+is a scheduler state bug in the firmware/driver interface, not message loss
+and not an application bug. The same reading fits the TLB timeouts: the
+invalidation request is consumed (H2G advances) and the ack never arrives.
+
+## What it is not (measured, not guessed)
+
+- **Not stale firmware**: `mtl_guc_70.bin` 70.53.0 is the latest in
+  linux-firmware; the driver loads exactly what it asks for.
+- **Not a missing recovery fix**: every GuC submission recovery commit in
+  7.3 was verified present in 7.2.8 by reverse-apply — `b1107d085e7e`
+  (unstarted-job TDR → GT reset + resubmit), `a889e9b06bfd` (wedge only
+  after releasing the queue), `13087ad7817` (no WARN when wedged), and the
+  suspend/resume series `4b1ae138b0e1`, `173202a5a3a9`, `65f40fa5022b`,
+  `dad2af2da9ea`, `412c885692ca`, `3c316b09072c`. The wedge happens with
+  all of them in place.
+- **Not machine suspend/resume**: runtime-only events; the laptop never
+  suspended in the journal window.
+- **Not the ctx-TLB-inval race**: `has_ctx_tlb_inval` is false for
+  Meteor Lake (`graphics_xelpg`), so the 7.3 context-based invalidation
+  fixes (`aa625e1e`, `f22dbf90`) do not run on this hardware at all.
+
+## The fix: a driver overlay package
+
+[`circumspace/pkgbuilds` → `xe-mtl-fixes`](https://github.com/circumspace/pkgbuilds)
+builds the `xe` module from the vanilla kernel tarball against the running
+`linux-omarchy` headers and installs it to
+`/usr/lib/modules/<kver>/updates/`, shadowing the in-tree module from the
+next boot. It carries:
+
+| Patch | Content |
+|---|---|
+| `0000` | all drm/xe fixes from stable 7.2.9 → 7.2.11 (15 files) |
+| `0001` | TLB fence timeout → `xe_gt_reset_async(gt)` — i915 parity |
+
+`0001` is the one that changes behavior: instead of completing a timed-out
+TLB fence with `-ETIME` and leaving the GuC wedged (and translations
+stale), the fence TDR now also queues a GT reset, which recovers the
+scheduler; the reset worker already calls `xe_tlb_inval_reset()` to
+complete any remaining pending fences, and wedges the device if the reset
+itself fails. `xe_gt_reset_async()` no-ops while a reset is in flight, so
+there is no reset storm. A GT0 reset can still take Hyprland down through
+its `begin()` assert — that is the pre-patch job-timeout behavior arriving
+seconds earlier, in exchange for the GT not staying wedged.
+
+Late-KMS verified: `xe` binds after "Freeing unused kernel image memory",
+so the `updates/` module is the one that loads — no initramfs involvement
+(`MODULES=()` in `mkinitcpio.conf`; the image on the ESP is stock).
+
+Install, verify, and the fallback chain (omarchy snapshot / Limine boot
+menu restore / `pacman -R`) are documented in the package README. The
+vermagic gate in the PKGBUILD compares the built module against the
+installed in-tree module, so a kernel bump fails the build loudly instead
+of shipping a module that will not load.
+
+When `linux-omarchy` rebases on 7.3+ or the upstream fix lands, the package
+retires: remove it and run stock.
+
+## Upstream
+
+Report drafted for the drm/xe tracker with the devcoredump attached (it
+embeds the GuC log and CTB dumps, which Intel can decode) plus the full-boot
+kernel journal: the CTB-healthy evidence above is the interesting part for
+them, since every known recovery path is already in 7.2.8. Filed under AI
+disclosure per the kernel's tool-generated-content guidelines.
+Hyprland's `begin()` assert on post-reset context loss is a separate
+compositor-side robustness bug, worth its own report.
+
+## Still open
+
+- **i915 A/B**: the driver note in the display doc left "would i915 serve
+  better" unchased, and this wedge is one more data point against xe here.
+  One-boot cmdline flip (`i915.force_probe=7d55 xe.force_probe=!7d55`)
+  would answer it; not yet run. Counter-evidence: MTL i915 has its own TLB
+  timeout family (Ubuntu bug #2085434), so the A/B may just pick a different
+  failure mode.
+- **Observation period**: the overlay has been in place since 2026-10-28;
+  the success signal is a week without either journal signature, or a TLB
+  timeout immediately followed by `trying reset from
+  xe_tlb_inval_fence_timeout` and `reset done`.

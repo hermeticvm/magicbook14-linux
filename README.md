@@ -36,6 +36,7 @@ Two weeks of intermittent tuning around real work, not a weekend sprint.
 | Touchscreen (FocalTech FTSC1000) + phantom-micmute removal | ✅ working, phantom `KEY_MICMUTE` device suppressed via HID-BPF | [touch doc](docs/touch.md) |
 | Battery charge limit + "charge to full" button | ✅ enforced at 70–90 %, EC (embedded controller) arms its 3 presets only | [power doc](docs/power.md) |
 | External 6K over USB-C | ✅ 6K@60 confirmed on one USB-C port (cold boot); hotplug still dead. HDMI falls back to 4K until HDMI 2.1 FRL lands | [display doc](docs/display.md) |
+| xe GuC scheduler wedge (idle hangs, TLB fence timeouts, compositor resets) | ✅ driver overlay: TLB-timeout GT reset plus stable xe fixes | [gpu doc](docs/gpu.md) |
 
 ## Layout
 
@@ -118,6 +119,20 @@ Things that were tried and did not work, kept because they cost real time:
    `xe` - treat that half as a lead. Attach before power-on; don't hotplug.
    HDMI is not an alternative for 6K: it falls back to 4K until HDMI 2.1 FRL
    support lands.
+
+6. **Backporting the 7.3 GuC suspend/resume series to fix the xe wedge** -
+   the entire candidate series (`4b1ae138b0e1` through `3c316b09072c`, six
+   commits), cherry-picked from the 7.3 changelog because the failure
+   signature matched, was already in the 7.2.8 tree the kernel ships:
+   reverse-apply proved it, and a first build attempt failed on
+   "previously applied" as the cheaper confirmation. The same is true of
+   the unstarted-job TDR fix (`b1107d085e7e`) and both wedge-ordering
+   fixes. A day of patch archaeology to learn the wedge happens with
+   every known recovery fix in place - which is the finding, and the
+   reason the actual fix is a two-hunk recovery patch instead of a
+   backport ([gpu doc](docs/gpu.md)). The ctx-TLB-inval fixes in the
+   same 7.3 set never applied to this hardware at all: Meteor Lake is
+   `graphics_xelpg`, `has_ctx_tlb_inval` false.
 
 ## License
 
