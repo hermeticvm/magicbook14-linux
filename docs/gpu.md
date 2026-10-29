@@ -1,4 +1,4 @@
-# GPU: the xe GuC scheduler wedge, and the driver overlay that recovers it
+# GPU: the xe GuC scheduler wedge
 
 The iGPU is `8086:7d55` (Meteor Lake), bound to `xe` by kernel command line
 (`i915.force_probe=!7d55 xe.force_probe=7d55` — see the driver note in the
@@ -66,7 +66,7 @@ invalidation request is consumed (H2G advances) and the ack never arrives.
   Meteor Lake (`graphics_xelpg`), so the 7.3 context-based invalidation
   fixes (`aa625e1e`, `f22dbf90`) do not run on this hardware at all.
 
-## The fix: a driver overlay package
+## The fix that was built: a driver overlay package
 
 [`circumspace/pkgbuilds` → `xe-mtl-fixes`](https://github.com/circumspace/pkgbuilds)
 builds the `xe` module from the vanilla kernel tarball against the running
@@ -89,18 +89,46 @@ there is no reset storm. A GT0 reset can still take Hyprland down through
 its `begin()` assert — that is the pre-patch job-timeout behavior arriving
 seconds earlier, in exchange for the GT not staying wedged.
 
-Late-KMS verified: `xe` binds after "Freeing unused kernel image memory",
-so the `updates/` module is the one that loads — no initramfs involvement
-(`MODULES=()` in `mkinitcpio.conf`; the image on the ESP is stock).
+**Load-path correction (cost a whole evening, 2026-10-29):** the first
+install *looked* active — taint `E`+`O`, vermagic gate green, `depmod`
+resolving `updates/xe.ko` — but the running module was still the in-tree
+one. `kms` in `mkinitcpio.conf` bakes xe into the initramfs, which loads
+before the rootfs is consulted; `MODULES=()` only means "not added
+manually", the kms hook still pulls it, and "binds after 'Freeing unused
+kernel image memory'" is consistent with early KMS too. The wedge fired
+unrecovered that evening (`TLB invalidation fence timeout` at 22:03 with no
+reset behind it), which is what gave it away. The only trustworthy check is
+a build-ID comparison of `/sys/module/xe/notes/.note.gnu.build-id` against
+both on-disk candidates, and the install must be followed by
+`sudo limine-mkinitcpio` + reboot. The package scriptlet does the
+initramfs rebuild on install/upgrade/remove; verify after the first boot
+with the build-ID, nothing else.
 
-Install, verify, and the fallback chain (omarchy snapshot / Limine boot
-menu restore / `pacman -R`) are documented in the package README. The
-vermagic gate in the PKGBUILD compares the built module against the
-installed in-tree module, so a kernel bump fails the build loudly instead
-of shipping a module that will not load.
+## Outcome: the overlay is retired, the machine runs stock xe (2026-10-29)
 
-When `linux-omarchy` rebases on 7.3+ or the upstream fix lands, the package
-retires: remove it and run stock.
+The initramfs rebuild finally put the patched module first in the load
+order — and the default boot (xe forced by cmdline) died before journald
+could persist anything. Twice, on two different load paths: first with
+the module baked into the initramfs (early KMS), then with `kms`
+removed from the mkinitcpio hooks so xe would bind from the rootfs
+after `switch_root`. The second attempt fell inside the seconds-wide
+window before journald flushes early-boot messages from tmpfs to disk,
+so even the instrumented retry lost its journal.
+
+The module itself loads cleanly — it sat resident-but-unbound for a
+whole session while i915 drove the display — so by elimination the
+probe hangs. What differs from the module that bound on this machine
+for weeks is the 0000 backport series (15 files, some in display and
+GuC paths) and the out-of-tree build context; 0001 cannot be the cause,
+since a TLB fence TDR never runs on the probe path. The discriminating
+build — 0001 only, no backports — was never made.
+
+`pacman -R` on 2026-10-29 returned the machine to the stock in-tree xe
+and omarchy's own mkinitcpio hooks. The wedge is therefore present as
+documented above; a reboot recovers it, as it always did. The package
+and its patches remain in `circumspace/pkgbuilds` as the reference for
+a future 0001-only build; install, verification and the build-ID
+check stay documented in its README.
 
 ## Upstream
 
@@ -119,13 +147,15 @@ Both filed 2026-10-29:
 
 ## Still open
 
-- **i915 A/B**: the driver note in the display doc left "would i915 serve
-  better" unchased, and this wedge is one more data point against xe here.
-  One-boot cmdline flip (`i915.force_probe=7d55 xe.force_probe=!7d55`)
-  would answer it; not yet run. Counter-evidence: MTL i915 has its own TLB
-  timeout family (Ubuntu bug #2085434), so the A/B may just pick a different
-  failure mode.
-- **Observation period**: the overlay has been in place since 2026-10-28;
-  the success signal is a week without either journal signature, or a TLB
-  timeout immediately followed by `trying reset from
-  xe_tlb_inval_fence_timeout` and `reset done`.
+- **0001-only build**: the discriminator that was never made — same
+  sources, no backports. A clean bind pins the probe hang on the 0000
+  series; a hang on the 0001-only build would indict the build context
+  (`modules_prepare` + `make M=` against 7.2.8 headers).
+- **i915 as an escape hatch**: the fallback boot path (stock cmdline,
+  i915 bound by default) ran a full session with zero wedge
+  signatures — GSC proxy timeouts appear only on the old 7.2.5 kernel.
+  Not a verdict, but the one-boot A/B the display doc asked for is
+  half-run, and a working i915 boot exists if the wedges worsen.
+- **The wedge on stock xe**: present as documented above; reboot
+  recovers. The evidence and the recovery design live upstream now
+  (work item 9700, Hyprland#16691).

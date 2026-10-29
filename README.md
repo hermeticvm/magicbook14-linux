@@ -36,7 +36,7 @@ Two weeks of intermittent tuning around real work, not a weekend sprint.
 | Touchscreen (FocalTech FTSC1000) + phantom-micmute removal | ✅ working, phantom `KEY_MICMUTE` device suppressed via HID-BPF | [touch doc](docs/touch.md) |
 | Battery charge limit + "charge to full" button | ✅ enforced at 70–90 %, EC (embedded controller) arms its 3 presets only | [power doc](docs/power.md) |
 | External 6K over USB-C | ✅ 6K@60 confirmed on one USB-C port (cold boot); hotplug still dead. HDMI falls back to 4K until HDMI 2.1 FRL lands | [display doc](docs/display.md) |
-| xe GuC scheduler wedge (idle hangs, TLB fence timeouts, compositor resets) | ✅ driver overlay: TLB-timeout GT reset plus stable xe fixes | [gpu doc](docs/gpu.md) |
+| xe GuC scheduler wedge (idle hangs, TLB fence timeouts, compositor resets) | ⚠️ documented upstream; recovery overlay built but retired (probe hang) — stock `xe`, reboot recovers | [gpu doc](docs/gpu.md) |
 
 ## Layout
 
