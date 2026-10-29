@@ -104,13 +104,18 @@ retires: remove it and run stock.
 
 ## Upstream
 
-Report drafted for the drm/xe tracker with the devcoredump attached (it
-embeds the GuC log and CTB dumps, which Intel can decode) plus the full-boot
-kernel journal: the CTB-healthy evidence above is the interesting part for
-them, since every known recovery path is already in 7.2.8. Filed under AI
-disclosure per the kernel's tool-generated-content guidelines.
-Hyprland's `begin()` assert on post-reset context loss is a separate
-compositor-side robustness bug, worth its own report.
+Both filed 2026-10-29:
+
+- **xe**: [drm/xe work item 9700](https://gitlab.freedesktop.org/drm/xe/kernel/-/work_items/9700) -
+  the report and devcoredump attachment carry the CTB-healthy evidence above,
+  which is the interesting part for them since every known recovery path is
+  already in 7.2.8. Filed under AI disclosure per the kernel's
+  tool-generated-content guidelines.
+- **Hyprland**: [hyprwm/Hyprland#16691](https://github.com/hyprwm/Hyprland/issues/16691) -
+  the compositor-side abort on post-reset context loss, with the recovery
+  design and an offer to implement it. Until it lands, a GT reset still
+  takes the session down; that is Hyprland's assert, not the overlay
+  misbehaving.
 
 ## Still open
 
