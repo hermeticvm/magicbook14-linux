@@ -7,6 +7,11 @@ that schedules GPU work — intermittently stops doing its job while staying
 reachable. This is a driver-level failure, independent of the display stack
 the display doc covers.
 
+**Status (2026-11-06): xe is no longer bound — the machine runs i915.**
+The wedge was root-caused upstream in the interim (Wa_22016122933, see the
+2026-11-06 section near the end); everything below this line is the record
+of the xe era and the attempts to fix it in place.
+
 ## The failure, as logged
 
 Three signatures, all one device-level cause, all at idle:
@@ -139,23 +144,132 @@ Both filed 2026-10-29:
   which is the interesting part for them since every known recovery path is
   already in 7.2.8. Filed under AI disclosure per the kernel's
   tool-generated-content guidelines.
+
 - **Hyprland**: [hyprwm/Hyprland#16691](https://github.com/hyprwm/Hyprland/issues/16691) -
   the compositor-side abort on post-reset context loss, with the recovery
   design and an offer to implement it. Until it lands, a GT reset still
   takes the session down; that is Hyprland's assert, not the overlay
   misbehaving.
 
+## 2026-11-06: root cause found upstream — the GuC never stalled
+
+An Arrow Lake twin of this failure was root-caused upstream in the interim
+(Tales A. Mendonça, [work item 8678](https://gitlab.freedesktop.org/drm/xe/kernel/-/work_items/8678),
+merged to drm-xe-next 2026-09-24 as `63360b328b1f`, `fc668a6e9c5f`,
+`d5b0bf3f37f1`, Reviewed-by Matthew Brost): on the standalone media GT of
+MTL/ARL (media version 13.00), memory shared between the CPU and the
+media GT's GuC must not be mapped cached on the CPU side — the CPU can
+read stale cache lines for data the GuC has already written. i915 has
+carried this as **Wa_22016122933** (`intel_gt_needs_wa_22016122933`, used
+by `intel_guc_allocate_vma()` and `intel_gt_coherent_map_type()`) since
+the MTL bring-up; `xe` never inherited it.
+
+What that rewrites in the analysis above: the GuC was answering the whole
+time. On the affected ARL machines, GuC-log decode showed every TLB
+invalidation handled promptly — the G2H ack was already in memory, and the
+CPU kept reading a stale (empty) view of the CTB until natural eviction,
+which is what the near-constant ~2.3s "ack stall" and our
+`seqno=N recv=N-1` signature were. The devcoredump reading above —
+"GuC has the work and ignores it" — was the wrong mechanism for the TLB
+signature; the CTB state we read is itself the stale CPU view. The
+upstream fix (uncached mappings for the media-GT GuC-shared allocations:
+CTBs, log, ADS, SLPC, engine activity) stopped the TLB stalls **and** the
+downstream freezes/job wedges on the ARL machines entirely — six weeks,
+>10M invalidations, two GuC firmware versions, zero incidents — so the
+whole signature cluster in this document is one root cause, not two bugs.
+
+Landing: the series is in 7.4 (`7.4-rc1` tagged 2026-11-01). It carries
+no `Cc: stable` — MTL/ARL is `require_force_probe` in xe — so **no 7.2.x
+or 7.3.x will ever get it**. Check when omarchy rebases:
+`grep 22016122933` in the kernel changelog. Our
+[work item 9700](https://gitlab.freedesktop.org/drm/xe/kernel/-/work_items/9700)
+should be updated/closed against 8678's conclusion.
+
+The one *known, deliberately not carried* remainder: the ARL MCR steering
+semaphore series (fixes the occasional `drm_WARN_ON_ONCE(ret == -110)` in
+`xe_gt_mcr_multicast_write` at s2idle resume, seen once here in five days,
+self-recovering) — still v1 on the list with open review questions.
+
+## The second overlay attempt and the third boot failure (2026-11-05)
+
+`xe-mtl-fixes` was rebuilt against 7.2.15 as a clean backport of the
+merged series — `0001`–`0003` = `63360b328b1f`/`fc668a6e9c5f`/
+`d5b0bf3f37f1` verbatim (devcoredump on TLB timeout, late-ack log, the
+workaround itself) plus `0004` = the reset backstop re-ported onto the
+series-modified fence TDR. Binary verified before install: exact vermagic
+match, `xe_guc_bo_wa_flags` present, late-ack string present, the backstop
+confirmed as a tail call to `xe_gt_reset_async` in
+`xe_tlb_inval_fence_timeout`. Installed, initramfs rebuilt, reboot →
+**unbootable**. The failed boot persisted no journal at all (boot list
+jumps from the pre-install session straight to the recovered one, ~1 h
+gap) — the same pre-journal probe-hang signature as the 7.2.8 attempt,
+recovered only via USB and a locally rebuilt kernel.
+
+Three boot failures on two disjoint patch sets (0000-series; upstream
+series + backstop) is a verdict on the **delivery mechanism**, not the
+patches: an out-of-tree `updates/` module shadowing the in-tree xe on a
+force-probe GPU leaves no fallback — with `i915.force_probe=!7d55` on the
+cmdline, a hung xe probe means no display driver binds at all, hence USB
+for every recovery. The package README is now marked RETIRED / DO NOT
+INSTALL; the patches stay in `circumspace/pkgbuilds` (they apply cleanly
+to 7.2.15) for the one safe route if ever needed: folded into a full
+`linux-omarchy` kernel build, default boot entry on i915, so a hang costs
+a boot-menu selection.
+
+## Resolution: back to i915 (2026-11-05)
+
+The escape hatch this doc kept open is taken. The xe force lives in an
+omarchy `limine-entry-tool` drop-in — not in `limine.conf` directly, which
+would be regenerated on update — and the drop-in documents its own
+revert: remove the file, run `limine-mkinitcpio`:
+
+```sh
+sudo mv /etc/limine-entry-tool.d/xe-driver.conf{,.disabled}
+sudo limine-mkinitcpio     # regenerates both UKIs and limine.conf
+```
+
+i915 binds `7d55` natively (the `!7d55` exclusion existed solely to hand
+the device to xe) **and carries Wa_22016122933**, so the stale-cache
+failure mode structurally cannot occur here. First-boot verification
+(2026-11-06): probe clean, GuC submission + SLPC + RC enabled on both
+GTs, HuC authenticated, zero wedge signatures of any kind. Battery
+~9.9–11.6 W during active use (UPower `energy-rate`, the omarchy panel's
+own metric) against the xe-era ~8.6 W screen-on idle in the power doc —
+not a matched comparison; the power doc's idle ladder still needs one
+re-run under i915. Panel: unchanged (native mode, XRGB2101010, DSC
+active 10→8 bpp — the runtime DSC path from the display doc is untouched
+by the driver switch).
+
+Two messages this doc earlier framed as xe symptoms appear identically
+under i915 — `Selective fetch area calculation failed in pipe A` and the
+`intel_bios_init` VBT WARN ("Port A asks to use VBT vswing/preemph
+tables") — they are panel/VBT firmware quirks, not driver bugs.
+
+Return to xe when omarchy ships a kernel containing the series (7.4,
+~January 2027): `mv` the drop-in back, `limine-mkinitcpio`, reboot.
+Caveat: pre-existing Limine **snapshot entries replay their snapshot-era
+cmdlines**, so old snapshot entries still force xe — they boot the old
+system state by design; don't use them as a GPU test path.
+
 ## Still open
 
-- **0001-only build**: the discriminator that was never made — same
-  sources, no backports. A clean bind pins the probe hang on the 0000
-  series; a hang on the 0001-only build would indict the build context
-  (`modules_prepare` + `make M=` against 7.2.8 headers).
-- **i915 as an escape hatch**: the fallback boot path (stock cmdline,
-  i915 bound by default) ran a full session with zero wedge
-  signatures — GSC proxy timeouts appear only on the old 7.2.5 kernel.
-  Not a verdict, but the one-boot A/B the display doc asked for is
-  half-run, and a working i915 boot exists if the wedges worsen.
-- **The wedge on stock xe**: present as documented above; reboot
-  recovers. The evidence and the recovery design live upstream now
-  (work item 9700, Hyprland#16691).
+- **0001-only build — closed as moot.** The discriminating experiment ran
+  with different content and the same outcome: a second, disjoint patch
+  set (the upstream series backport) bricked the boot exactly like the
+  0000-series build did. The overlay delivery path is the convicted
+  common factor, so no further `updates/`-shadow build is worth a boot.
+  If the fix is ever wanted before 7.4: the preserved patches, folded
+  into a full `linux-omarchy` kernel build, with the default boot entry
+  on i915 so a probe hang costs a boot-menu pick, not USB surgery.
+- **i915 as an escape hatch — taken.** It is now the daily driver
+  (2026-11-05); zero wedge signatures on the first boots, and the root
+  cause cannot occur under i915 by construction (it carries the
+  workaround).
+- **The wedge on stock xe — no longer present.** xe is not bound. The
+  evidence lives upstream (work item 9700 to be closed against 8678;
+  Hyprland#16691 remains the compositor-side recovery ask, relevant again
+  whenever a GT reset happens under any driver).
+- **Open, carried forward**: the power doc's idle ladder needs one
+  re-run under i915 for a matched battery A/B (see the resolution
+  section); and 9700 should be updated to point at 8678's root cause so
+  the upstream trail closes.
