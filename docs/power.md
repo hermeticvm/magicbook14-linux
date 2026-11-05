@@ -38,6 +38,22 @@ was not captured, so read it as a cross-check on the floor rather than a new
 row. The meter-based rows above stand; see "Instrument caveat" below before
 trusting any battery-counter figure.
 
+Driver-switch note (2026-11-05): the iGPU moved from `xe` to `i915`
+(root cause and story in the GPU doc), so every figure above is **xe-era**
+until re-measured. First i915 datapoint, not idle-matched: 9.9–11.6 W on
+UPower `energy-rate` during active desktop use. The idle ladder re-run now
+has two reasons (DSC idle cost + the driver switch) - same conditions as
+the 2026-10-17 rows, plus one RC6/turbostat re-read.
+
+Measurement caveat found while doing this: the sysfs RAPL counters
+(`/sys/class/powercap/intel-rapl:*` `energy_uj`) read garbage on this
+platform through this kernel - counter-wrapped nonsense on any sampling
+interval, wrap handling notwithstanding. Don't use them; the battery
+counter / UPower figures this doc already prefers are the right source.
+Also one anomalous ~80 mA `current_now` window (16× below the
+surrounding readings) - average over minutes, never trust a single
+battery sample.
+
 The 46 W suspended-while-charging is the EC topping up in bursts rather than
 trickle; harmless but worth knowing when reading the meter.
 
