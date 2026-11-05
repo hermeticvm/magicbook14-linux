@@ -327,10 +327,25 @@ of the win. The deeper states split into two different verdicts:
   keeps the crtc at `selective update: disabled, selective fetch:
   disabled` - both under `xe` (parameters at default,
   `enable_psr2_sel_fetch = Y`) and under `i915` (verified 2026-11-06:
-  same `[0x03]` sink support, `PSR mode: PSR1 enabled`). Plausibly the
-  DSC-active link (SU + DSC is the fragile combination), but that is
-  untested; `i915_edp_psr_debug` (0644, currently `0`) remains the
-  escape hatch if an idle-power experiment ever needs to force it.
+  same `[0x03]` sink support, `PSR mode: PSR1 enabled`).
+
+  **Decline reason found and forced (2026-11-06):** `i915.enable_psr=2`
+  (kernel cmdline, one-boot experiment) still landed on PSR1, with the
+  KMS-debug reason logged at the next modeset:
+  `Selective update not enabled, SU granularity not compatible`
+  (`intel_psr_compute_config`). The arithmetic, from the 7.2.15 source:
+  SU y-granularity is 4 (the panel declares no specific granularity, so
+  `_psr_compute_su_granularity()` defaults it to 4), and with DSC active
+  `psr2_granularity_check()` demands `slice_height % y_granularity == 0`
+  - our DSC slice height is **130** (2080 = 130 × 16), and 130 % 4 = 2.
+  PSR2's 4-line update granularity cannot coexist with this panel's
+  130-line DSC slices; the DSC-conflict gate itself does *not* apply on
+  display version 14 (MTL), so it is precisely this geometry. Conclusion:
+  with 10-bit DSC (which we keep), **PSR1 is the real ceiling**, a
+  hardware/DSC-geometry limit, not a driver choice - and it explains why
+  `xe` never picked PSR2 either. The `enable_psr=2` drop-in was removed
+  after the experiment; `psr_safest_params` would only change VBT
+  timings, not geometry.
 
 The live confirmation, from `turbostat` at idle with the panel running:
 90 % GPU RC6 residency (power doc; xe-era figure, to re-measure under
