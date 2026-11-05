@@ -312,12 +312,29 @@ Performance counter: 5
 and at every modeset, the crtc state dump:
 `psr: enabled, selective update: disabled, panel replay: disabled, selective fetch: disabled`.
 
-Read together, the position is unambiguous: **PSR1 is on** - the base panel
-self-refresh, which is most of the win - and the deeper states are ruled out by
-the *sink*, not by us. This panel declares no Panel Replay, no Panel Replay
-Selective Update and no Panel Replay DSC at all, so no module parameter,
-debugfs knob or kernel patch can conjure them. The live confirmation, from
-`turbostat` at idle with the panel running: 90 % GPU RC6 residency (power doc).
+Read together, **PSR1 is on** - the base panel self-refresh, which is most
+of the win. The deeper states split into two different verdicts:
+
+- **Panel Replay: ruled out by the *sink*.** This panel declares no Panel
+  Replay, no Panel Replay Selective Update and no Panel Replay DSC at
+  all, so no module parameter, debugfs knob or kernel patch can conjure
+  those.
+- **PSR2 / selective update: advertised by the *sink*, declined by the
+  *driver*** (correction, 2026-11-06: the original version of this section
+  read "ruled out by the sink" - a misread of the capture below). DPCD
+  PSR support `[0x03]` = bit 0 (PSR1) **and** bit 1 (PSR2 selective
+  update); the panel has offered PSR2 all along. It's the driver that
+  keeps the crtc at `selective update: disabled, selective fetch:
+  disabled` - both under `xe` (parameters at default,
+  `enable_psr2_sel_fetch = Y`) and under `i915` (verified 2026-11-06:
+  same `[0x03]` sink support, `PSR mode: PSR1 enabled`). Plausibly the
+  DSC-active link (SU + DSC is the fragile combination), but that is
+  untested; `i915_edp_psr_debug` (0644, currently `0`) remains the
+  escape hatch if an idle-power experiment ever needs to force it.
+
+The live confirmation, from `turbostat` at idle with the panel running:
+90 % GPU RC6 residency (power doc; xe-era figure, to re-measure under
+i915).
 
 The `xe` parameters are all at driver default, so none of this is a config we
 disabled:
@@ -335,19 +352,33 @@ Note `enable_psr2_sel_fetch = Y` while the crtc state says
 not a setting we got wrong. Escape hatch if it ever needs forcing for an
 experiment: `i915_edp_psr_debug` (0644, currently `0`).
 
-## xe driver note
+## GPU driver note (i915 bound since 2026-11-05)
 
-`8086:7d55` is present in `xe`'s alias table, and **`xe` is the driver actually
-bound to this machine's iGPU**, forced by the kernel command line
-(`i915.force_probe=!7d55 xe.force_probe=7d55`): `/sys/class/drm/card0/device/driver`
-→ `/sys/bus/pci/drivers/xe`, with zero devices under `i915`. Upstream's default
-policy would give Meteor Lake to i915, but that is not what runs here.
+History: this machine ran `xe` — forced by the kernel command line
+(`i915.force_probe=!7d55 xe.force_probe=7d55`) — from the 7.2.5 era
+until 2026-11-05, while upstream's default for Meteor Lake was always
+`i915`. The force lived in an omarchy `limine-entry-tool` drop-in
+(`/etc/limine-entry-tool.d/xe-driver.conf`), not in `limine.conf`, which
+the tool regenerates.
 
-This is worth stating explicitly because it is easy to misread: the `i915_*`
-debugfs names used throughout this doc (the DSC knobs, `i915_edp_psr_status`)
-come from the **shared Intel display code**, which kept its `i915_` prefix when
-`xe` took over the display side. They are not evidence about which driver is
-bound - check the symlink above.
+Current state: **`i915` is bound** (the `xe` GuC wedge was root-caused
+upstream as Wa_22016122933, `xe` cannot get the fix before 7.4, and i915
+carries the workaround — the whole story is in the GPU doc). The drop-in
+was renamed to `xe-driver.conf.disabled` and `limine-mkinitcpio` re-run;
+`i915` binds `8086:7d55` natively, no command-line force in either
+direction. Check with:
+`/sys/class/drm/card*/device/driver` → `/sys/bus/pci/drivers/i915`.
 
-Not chased: whether i915 would serve this panel better, since the runtime DSC
-stack makes the question moot for this machine.
+Return to `xe` when omarchy ships a kernel with the fix (7.4+):
+`sudo mv /etc/limine-entry-tool.d/xe-driver.conf{.disabled,}` +
+`sudo limine-mkinitcpio`. Old Limine snapshot entries still replay the
+xe-era cmdline — by design, they boot the snapshot's system state.
+
+The `i915_` debugfs names used throughout this doc (the DSC knobs,
+`i915_edp_psr_status`, `i915_display_info`) kept their prefix through the
+xe era because they belong to the shared Intel display code. Under
+`i915` the prefix finally tells the truth again; the knob paths are
+identical either way. The runtime DSC stack above (`honor-edp-dsc.service`
++ `max bpc` 10) carried over to i915 unchanged and verified working
+(10 bpc input, DSC 1.2, 4×780 slices, 8 bpp compressed — first boot,
+2026-11-06).
