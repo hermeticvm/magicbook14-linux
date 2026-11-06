@@ -37,7 +37,7 @@ Two weeks of intermittent tuning around real work, not a weekend sprint.
 | Battery charge limit + "charge to full" button | ✅ enforced at 70–90 %, EC (embedded controller) arms its 3 presets only | [power doc](docs/power.md) |
 | External 6K over USB-C | ✅ 6K@60 confirmed on one USB-C port (cold boot); hotplug still dead. HDMI falls back to 4K until HDMI 2.1 FRL lands | [display doc](docs/display.md) |
 | xe GuC scheduler wedge (idle hangs, TLB fence timeouts, compositor resets) | ⚠️ root-caused upstream (Wa_22016122933, fix lands in kernel 7.4); machine back on `i915` until then — see status sections in the gpu doc | [gpu doc](docs/gpu.md) |
-| NVMe I/O latency under omarchy's kyber scheduler | ✅ measured + fixed: kyber taxed every request ~2.8 ms median → `mq-deadline` pinned via udev override (2.79 → 0.02 ms A/B) | [io doc](docs/io.md) |
+| NVMe IO stutters (PSI spikes, felt lag) | ⚠️ root-caused as dm-crypt writeback bursts (brave/journald); kyber scheduler exonerated after a controlled ABA re-test — the first A/B was contaminated, retracted with playbook in the io doc | [io doc](docs/io.md) |
 
 ## Layout
 
