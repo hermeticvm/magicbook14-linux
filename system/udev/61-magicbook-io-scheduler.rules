@@ -1,0 +1,4 @@
+# magicbook14-linux: kyber adds ~2.8ms median read latency on this NVMe
+# (A/B measured 2026-11-06: kyber median 2.79ms vs mq-deadline 0.02ms, 4K O_DIRECT).
+# Overrides 60-omarchy-io-scheduler.rules (lexically later, wins on the same ATTR).
+ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="nvme*", ATTR{queue/scheduler}="mq-deadline"
