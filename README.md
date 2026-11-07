@@ -17,7 +17,7 @@ Two weeks of intermittent tuning around real work, not a weekend sprint.
 | Fingerprint | FPC `10a5:a900` in the power button |
 | Camera | Detachable magnetic FHD Camera, `3277:00a8`, USB port `3-4` |
 | Battery | 62.5 Wh design / 56.2 Wh full (89.9% health at 128 cycles) |
-| BIOS | 3.05 (2025-03-07) - latest HONOR offers |
+| BIOS | 3.05 (2025-03-07) — newest `MRA-XXX` BIOS documented anywhere (3.01 and 3.05 seen in the wild); newer ones would arrive via HONOR PC Manager, not LVFS |
 
 ## Status: historical measurements and current setup
 
@@ -38,6 +38,7 @@ Two weeks of intermittent tuning around real work, not a weekend sprint.
 | External 6K over USB-C | ✅ 6K@60 confirmed on one USB-C port (cold boot); hotplug still dead. HDMI falls back to 4K until HDMI 2.1 FRL lands | [display doc](docs/display.md) |
 | xe GuC scheduler wedge (idle hangs, TLB fence timeouts, compositor resets) | ⚠️ root-caused upstream (Wa_22016122933, fix lands in kernel 7.4); machine back on `i915` until then — see status sections in the gpu doc | [gpu doc](docs/gpu.md) |
 | NVMe IO stutters (PSI spikes, felt lag) | ⚠️ root-caused as dm-crypt writeback bursts (brave/journald); kyber scheduler exonerated after a controlled ABA re-test — the first A/B was contaminated, retracted with playbook in the io doc | [io doc](docs/io.md) |
+| CPU 400 MHz fleet wedge (intermittent desktop stutter, all cores parked) | ✅ root-caused: `thermald` triggers a firmware-side HWP state that parks the whole CPU fleet at 400 MHz for seconds; thermald masked 2026-11-07 — the same 90 s probe went from 248 late frames to 0, battery cost none | [cpu doc](docs/cpu.md) |
 
 ## Layout
 

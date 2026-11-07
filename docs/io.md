@@ -96,6 +96,13 @@ os.close(f); lat.sort(); print(lat[0], lat[20], lat[-1])   # min/median/max ms
   btrfs-endio). Nonzero root `full` with all-zero children is a
   writeback-path artifact; user-facing only when foreground tasks join
   it.
+  - *Update 2026-11-07*: root-cgroup IO PSI has a second source that has
+    nothing to do with storage — `i915_flip` workers' uninterruptible
+    vblank waits are accounted as IO pressure, and **one flip worker
+    alone holds root `io.full` near 10 % with the disk completely
+    idle**. Before attributing root-cgroup IO PSI to writeback, check
+    what is actually in D state (`ps -eo state,comm` in a tight loop)
+    and whether the disk is doing work at all; see [cpu.md](cpu.md).
 - **`ps` D-state is not IO**: D-state samplers routinely catch
   `i915_flip` workers (uninterruptible scanline waits) and an NPU IRQ
   thread. Uninterruptible ≠ IO PSI.
