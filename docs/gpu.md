@@ -1,16 +1,20 @@
-# GPU: the xe GuC scheduler wedge
+# GPU: the xe GuC scheduler wedge (closed — machine on i915)
 
-The iGPU is `8086:7d55` (Meteor Lake), bound to `xe` by kernel command line
-(`i915.force_probe=!7d55 xe.force_probe=7d55` — see the driver note in the
-display doc). Since the switch from `i915`, the GuC — the microcontroller
-that schedules GPU work — intermittently stops doing its job while staying
-reachable. This is a driver-level failure, independent of the display stack
-the display doc covers.
+**Current driver (2026-11-07): i915, bound natively.** No `force_probe`
+arguments on the kernel command line; the xe drop-in sits disabled
+(`/etc/limine-entry-tool.d/xe-driver.conf.disabled`), regenerable per the
+resolution section below. The wedge's root cause structurally cannot occur
+under i915 — it carries Wa_22016122933. omarchy is at **7.2.15** as of this
+date: still pre-7.4, so `xe` remains without the workaround; return to xe
+only when omarchy ships a kernel containing the series.
 
-**Status (2026-11-06): xe is no longer bound — the machine runs i915.**
-The wedge was root-caused upstream in the interim (Wa_22016122933, see the
-2026-11-06 section near the end); everything below this line is the record
-of the xe era and the attempts to fix it in place.
+Everything from here down is the record of the xe era (2026-10 → 2026-11-05),
+when the iGPU (`8086:7d55`, Meteor Lake) was bound to `xe` by kernel command
+line (`i915.force_probe=!7d55 xe.force_probe=7d55` — see the driver note in
+the display doc) and the GuC — the microcontroller that schedules GPU work —
+intermittently stopped doing its job while staying reachable. That was a
+driver-level failure, independent of the display stack the display doc
+covers.
 
 ## The failure, as logged
 
@@ -250,6 +254,30 @@ Return to xe when omarchy ships a kernel containing the series (7.4,
 Caveat: pre-existing Limine **snapshot entries replay their snapshot-era
 cmdlines**, so old snapshot entries still force xe — they boot the old
 system state by design; don't use them as a GPU test path.
+
+## 2026-11-07: spot checks under i915
+
+- Driver state re-verified live: `i915` bound to `7d55`, `/proc/cmdline`
+  carries no `force_probe` arguments, `xe-driver.conf.disabled` in place in
+  `/etc/limine-entry-tool.d/`. Nothing regressed since the 2026-11-06
+  first-boot verification.
+- omarchy kernel is **7.2.15** — the Wa_22016122933 series still has not
+  arrived on this distro (expected in 7.4). The return-to-xe section's
+  recipe stays as written.
+- A new display-pipeline observation from the thermald investigation
+  ([cpu.md](cpu.md)): under i915 at 120 Hz, the `i915_flip` worker sits in
+  uninterruptible waits up to one frame interval (~8–16 ms) per frame —
+  normal vblank pacing, **but** the kernel accounts uninterruptible sleep
+  as IO pressure, so one flip worker alone can hold root `io.pressure`
+  near 10 % with the disk idle. This produced a day-long false disk-I/O
+  suspect; documented in [io.md](io.md) and [cpu.md](cpu.md). Expect the
+  same accounting under any driver at high refresh; it is cosmetic unless
+  you read PSI without checking D state.
+- Upstream trail: work item 9700 was meant to be updated/closed against
+  8678's conclusion. State re-checked 2026-11-07 — **unverifiable from the
+  CLI**: the work-items API path returns 404 for this ID and the page is
+  JS-rendered. Treat as still open here; close it next time the tracker
+  is open in a browser.
 
 ## Still open
 

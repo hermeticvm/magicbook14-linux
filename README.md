@@ -11,7 +11,7 @@ Two weeks of intermittent tuning around real work, not a weekend sprint.
 | | |
 |---|---|
 | Model | HONOR MagicBook Art 14 2024, DMI `MRA-XXX`, board `M1010`, SKU `C233` |
-| CPU / iGPU | Core Ultra 5 125H (Meteor Lake) / Intel Arc, `8086:7d55` on `xe` (forced via command line; recommended for this device class) |
+| CPU / iGPU | Core Ultra 5 125H (Meteor Lake) / Intel Arc, `8086:7d55` on `i915` (native; carries Wa_22016122933). xe was force-bound 2026-10 → 2026-11-05 and is returned to when omarchy ships 7.4 with the workaround — the xe drop-in in `/etc/limine-entry-tool.d/` is disabled, not deleted |
 | Display | EDO OLED (organic light-emitting diode) 3120×2080 3:2 120/60 Hz, touchscreen, rounded corners |
 | Audio | Realtek ALC256 (`10ec:0256`, codec SSID `1ee7:2060`); HONOR advertises six speakers; physical routing is unverified |
 | Fingerprint | FPC `10a5:a900` in the power button |
