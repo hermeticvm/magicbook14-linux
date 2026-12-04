@@ -13,19 +13,19 @@ Two weeks of intermittent tuning around real work, not a weekend sprint.
 | Model | HONOR MagicBook Art 14 2024, DMI `MRA-XXX`, board `M1010`, SKU `C233` |
 | CPU / iGPU | Core Ultra 5 125H (Meteor Lake) / Intel Arc, `8086:7d55` on `xe` (forced via command line; recommended for this device class) |
 | Display | EDO OLED (organic light-emitting diode) 3120×2080 3:2 120/60 Hz, touchscreen, rounded corners |
-| Audio | Realtek ALC256 (`10ec:0256`, codec SSID `1ee7:2060`), 6 drivers, 3 amp channels, **no subwoofer** (see below) |
+| Audio | Realtek ALC256 (`10ec:0256`, codec SSID `1ee7:2060`); HONOR advertises six speakers; physical routing is unverified |
 | Fingerprint | FPC `10a5:a900` in the power button |
 | Camera | Detachable magnetic FHD Camera, `3277:00a8`, USB port `3-4` |
 | Battery | 62.5 Wh design / 56.2 Wh full (89.9% health at 128 cycles) |
 | BIOS | 3.05 (2025-03-07) - latest HONOR offers |
 
-## Status: everything works
+## Status: historical measurements and current setup
 
 | Feature | State | Where |
 |---|---|---|
-| 6-speaker audio + bass profile, no physical subwoofer | ✅ working, measured | [audio doc](docs/audio.md) |
-| Fingerprint (login, sudo, polkit, lock screen) | ✅ working | [fingerprint doc](docs/fingerprint.md) |
-| Fn hotkeys incl. keyboard backlight | ✅ working | [hotkeys doc](docs/hotkeys.md) |
+| Speaker audio + bass profile | Both codec outputs heard on left and right; listener-selected EQ and limiter active; individual physical speakers unverified | [audio doc](docs/audio.md) |
+| Fingerprint (polkit, lock screen) | Configured; sudo and normal login no longer use fingerprint | [fingerprint doc](docs/fingerprint.md) |
+| Fn hotkeys incl. keyboard backlight | Overlay loaded; key capabilities present, physical keys need verification | [hotkeys doc](docs/hotkeys.md) |
 | Webcam hot-plug notifications | ✅ working | udev rule in `system/udev/` |
 | Power/charging behavior | ✅ measured + tuned | [power doc](docs/power.md) |
 | CPU power envelope: power limits (PL1/PL2), energy performance preference (EPP), turbo, undervolt | ✅ measured: PL1 never binds, `EPP=power` already optimal, undervolt firmware-locked | [power doc](docs/power.md) |
@@ -86,12 +86,12 @@ Things that were tried and did not work, kept because they cost real time:
    unit writing the driver's runtime debugfs force flags. See the
    [display doc](docs/display.md) for the working stack.
 
-2. **The subwoofer** - does not exist. Reviews and the Windows marketing
-   describe a "6-speaker system with subwoofer"; the hardware is six drivers
-   on three amp channels, and all driver pairs are acoustically identical in
-   the 40–200 Hz band. The bass on Windows is Awinic SKTune digital signal
-   processor (DSP) software, not a driver, and the same effect is reproduced
-   on Linux with EasyEffects.
+2. **Speaker topology** - an earlier ladder attributed audio to pin `0x1a`
+   and concluded there was no physical bass driver. That conclusion is not
+   supported: `0x1a` is an input, the ladder mislabeled the two output
+   switches, and the raw recordings were not found at their documented path.
+   HONOR advertises two tweeters and four bass units; their physical wiring
+   remains unverified.
 
 3. **Battery charge-limit presets copied from the sibling board** - the
    offsets that board documents are battery telemetry here; this embedded
