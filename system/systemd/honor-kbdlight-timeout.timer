@@ -1,0 +1,11 @@
+[Unit]
+Description=Reapply the HONOR keyboard backlight timeout
+
+[Timer]
+OnBootSec=10s
+OnUnitInactiveSec=10s
+AccuracySec=1s
+Unit=honor-kbdlight-timeout.service
+
+[Install]
+WantedBy=timers.target

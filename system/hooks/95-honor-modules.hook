@@ -1,11 +1,11 @@
 [Trigger]
+Operation = Install
 Operation = Upgrade
 Type = Package
 Target = linux-omarchy
 Target = linux-omarchy-headers
 
 [Action]
-Description = Rebuilding HONOR MagicBook kernel modules (hotkeys, audio)...
+Description = Rebuilding HONOR WMI module for installed kernel...
 When = PostTransaction
 Exec = /usr/local/bin/honor-modules-deferred.sh
-NeedsTargets

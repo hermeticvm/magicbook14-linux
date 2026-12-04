@@ -1,0 +1,14 @@
+[Unit]
+Description=Restore the HONOR keyboard backlight timeout to 120 seconds
+Requires=sys-kernel-debug.mount
+After=sys-kernel-debug.mount systemd-modules-load.service
+After=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+
+[Service]
+Type=oneshot
+ExecStartPre=/usr/bin/modprobe huawei_wmi
+ExecStart=/usr/local/bin/honor-kbdlight-timeout
+# Leave inactive after success so every subsequent resume can run it again.
+
+[Install]
+WantedBy=multi-user.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target

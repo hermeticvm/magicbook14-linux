@@ -1,0 +1,59 @@
+#!/usr/bin/python
+"""Apply the MRA-XXX keyboard backlight timeout and verify firmware readback."""
+
+from pathlib import Path
+import re
+import sys
+
+
+DEBUG = Path("/sys/kernel/debug/huawei-wmi")
+TIMEOUT = 120
+
+
+def call(command):
+    # HWMI can require a second evaluation after a nonzero firmware status.
+    for _ in range(2):
+        (DEBUG / "arg").write_text(hex(command))
+        raw = (DEBUG / "call").read_text()
+        buffers = [
+            [int(byte, 16) for byte in group.split(",")]
+            for group in re.findall(r"\{([^{}]+)\}", raw)
+        ]
+        if len(buffers) == 2 and list(map(len, buffers)) == [4, 256]:
+            data = buffers[1]
+        elif len(buffers) == 1 and len(buffers[0]) == 260:
+            data = buffers[0][4:]
+        else:
+            raise RuntimeError("unexpected HWMI response layout")
+        if data[0] == 0:
+            return data
+    raise RuntimeError(f"firmware rejected {command:#x}: status {data[0]}")
+
+
+def main():
+    vendor = Path("/sys/class/dmi/id/sys_vendor").read_text().strip()
+    product = Path("/sys/class/dmi/id/product_name").read_text().strip()
+    if (vendor, product) != ("HONOR", "MRA-XXX"):
+        raise RuntimeError("only HONOR MRA-XXX firmware is supported")
+
+    previous = (DEBUG / "arg").read_text().strip()
+    try:
+        data = call(0x1206)
+        old = data[1] | (data[2] << 8)
+        if old != TIMEOUT:
+            call(0x1106 | (TIMEOUT << 16))
+        data = call(0x1206)
+        actual = data[1] | (data[2] << 8)
+        if actual != TIMEOUT:
+            raise RuntimeError(f"timeout readback {actual}, expected {TIMEOUT}")
+        print(f"Keyboard backlight timeout: {old} -> {actual} seconds")
+    finally:
+        (DEBUG / "arg").write_text(previous)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, RuntimeError, ValueError) as error:
+        print(f"honor-kbdlight-timeout: {error}", file=sys.stderr)
+        sys.exit(1)

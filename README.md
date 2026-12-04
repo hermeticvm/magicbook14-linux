@@ -68,9 +68,10 @@ paths intact. To reuse a piece, read its doc first - several items
 (PAM wiring, the module overlay) have order-of-operations and safety notes.
 `system/` maps to `/`, `user/` maps to `$HOME`.
 
-Boot-path items (kernel modules, UKI) are **not** shipped here - they are built
-from source by `system/bin/honor-modules-rebuild.sh` (runs automatically via
-the pacman hook on every `linux-omarchy` update).
+The WMI hotkey overlay is built by `system/bin/honor-modules-rebuild.sh`. The
+pacman hook targets the installed kernel and fails closed if it cannot verify
+matching Omarchy sources. Speaker pin configuration uses a stock SOF model
+override; neither the kernel module nor UKI is shipped in this snapshot.
 
 ## Honest failure log
 
