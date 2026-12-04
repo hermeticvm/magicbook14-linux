@@ -3,7 +3,7 @@ Description=Re-apply the HONOR FTSC1000 phantom-micmute HID-BPF fixup after udev
 # The boot-time udev attach races the hid-generic -> hid-multitouch handover;
 # without this unit the fixup is silently lost on boots that lose the race.
 # The service is a no-op when the attach already took. See docs/touch.md.
-After=multi-user.target
+After=systemd-udev-trigger.service
 ConditionPathExists=/etc/udev-hid-bpf/honor-ftsc1000-micmute.bpf.o
 
 [Service]

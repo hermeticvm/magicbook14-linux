@@ -125,7 +125,7 @@ The object is CO-RE: kernel updates need no rebuild, so unlike
 | Check | Result |
 |---|---|
 | `… UNKNOWN` input device | gone |
-| Touchscreen `event5` (multitouch + `BTN_TOUCH`) | works |
+| Touchscreen input node (multitouch + `BTN_TOUCH`) | works |
 | `KEY_MICMUTE` events from HID | none |
 | Real Fn+F7 (WMI `0x287` → keycode 248, `huawei-wmi`) | unaffected |
 

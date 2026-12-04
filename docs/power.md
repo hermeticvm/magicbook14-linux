@@ -195,6 +195,22 @@ Rule: never take an absolute watt figure from `charge_now`/`current_now` above
 phase, and prefer `turbostat` (package/PSys) or the USB-C meter for absolutes.
 `charge_now` quantises at 1 mAh, so a 45 s window is ±10 % at best regardless.
 
+## Fan-noise investigation (2026-11-25)
+
+On battery, power-saver / `EPP=power`, internal display at 60 Hz, existing
+powertop service successful and DRM debug off: CPU package temperature was
+53–54 °C. A five-second `turbostat` sample reported 5.47 % CPU busy,
+**8.16 W package**, 3.39 W cores, 1.88 W graphics and 16.08 W PSys.
+This was an active session, not a controlled idle comparison with October.
+A separate five-second process-resource sample saw no swap reads or writes.
+
+The firmware's `GFNS` getter (`0x0802`, fan index in argument byte 2)
+reported fan 0 at **4440 RPM / 4500 RPM target** and fan 1 at
+**4320 RPM / 4400 RPM target**. The fans were following firmware demand.
+CPU/GPU activity is a supported heat source, but these snapshots do not
+establish the cause of the month-to-month noise increase. No fan curve,
+power limits, or application state were changed.
+
 ## Battery charge limit: enforced, presets only
 
 This board's EC **does** hold a charge ceiling, and it holds only for the
