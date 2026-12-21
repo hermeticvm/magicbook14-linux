@@ -1,0 +1,64 @@
+#!/bin/bash
+# honor-gpu-minfreq — raise the iGPU's RPS minimum frequency so the render
+# engine stops ping-ponging between its floor and boost under load.
+#
+#   honor-gpu-minfreq status          current min/max/cur
+#   honor-gpu-minfreq boost           min = max (2200 MHz on this panel)
+#   honor-gpu-minfreq floor           min = 800 MHz (driver default)
+#
+# Why: the MTL iGPU has no minimum specified frequency (Tom's Hardware: Arc
+# GPUs "cannot, technically speaking, thermal throttle"), so RPS drops to the
+# 800 MHz floor and climbs back on demand. Measured 2026-12-21 on this board:
+# under sustained glmark2 the clock oscillated 800<->2200 MHz every ~0.5 s at
+# idle AND under load, and each floor dip cost a frame-timing stall — the
+# pointer-jitter symptom. Pinning min=2200 held the clock flat at 2200 MHz
+# for the whole run (50 ms sampling, 0 floor samples).
+#
+# The node is root-owned (gt0/rps_min_freq_mhz, 0644), so this runs via the
+# sudoers whitelist in /etc/sudoers.d/80-honor-gpu-minfreq — same pattern as
+# honor-charge-limit. The udev power_supply rule (96-honor-edp-refresh.rules
+# fires on AC plug/unplug) re-applies boost on AC; battery keeps the floor so
+# idle power is untouched (the power doc's 2.58 W package / 94% RC6 residency
+# measurements were taken with the floor).
+#
+# exit: 0 done · 1 cannot (no node, read-only) · 2 usage
+
+set -euo pipefail
+
+GT=$(ls -d /sys/class/drm/card*/gt/gt0 2>/dev/null | head -1)
+[[ -n "$GT" && -r "$GT/rps_min_freq_mhz" ]] || {
+    echo "honor-gpu-minfreq: no gt0/rps_min_freq_mhz under /sys/class/drm" >&2
+    exit 1
+}
+
+usage() { echo "usage: honor-gpu-minfreq [status|boost|floor]" >&2; exit 2; }
+
+action="${1:-status}"
+case "$action" in
+    status | boost | floor) ;;
+    *) usage ;;
+esac
+
+MAX=$(<"$GT/rps_max_freq_mhz")
+
+case "$action" in
+    boost)
+        [[ -w "$GT/rps_min_freq_mhz" ]] || {
+            echo "honor-gpu-minfreq: $GT/rps_min_freq_mhz not writable" >&2
+            exit 1
+        }
+        printf '%s\n' "$MAX" > "$GT/rps_min_freq_mhz"
+        ;;
+    floor)
+        [[ -w "$GT/rps_min_freq_mhz" ]] || {
+            echo "honor-gpu-minfreq: $GT/rps_min_freq_mhz not writable" >&2
+            exit 1
+        }
+        printf '800\n' > "$GT/rps_min_freq_mhz"
+        ;;
+esac
+
+printf 'min=%s max=%s cur=%s\n' \
+    "$(<"$GT/rps_min_freq_mhz")" \
+    "$MAX" \
+    "$(<"$GT/rps_cur_freq_mhz")"

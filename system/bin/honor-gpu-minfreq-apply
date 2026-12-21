@@ -1,0 +1,38 @@
+#!/bin/bash
+# honor-gpu-minfreq-apply — pick the iGPU RPS minimum for the current power
+# source: boost (min = max) on AC, floor (800 MHz) on battery.
+#
+# Called by the udev power_supply rule (96-honor-edp-refresh.rules) on every
+# plug/unplug, and by hand. Runs as root from udev, so it writes the sysfs
+# node directly; the sudoers whitelist (80-honor-gpu-minfreq) covers the
+# interactive `honor-gpu-minfreq boost|floor` forms.
+#
+# Why boost on AC and floor on battery: the pointer-jitter fix (min pinned to
+# 2200 MHz) is for the plugged-in, GPU-pressured case — the oscillation that
+# costs frame timing. On battery the power doc's idle budget (2.58 W package,
+# 94% GPU RC6 residency) was measured with the floor, and a pinned-min GPU
+# burns that budget away; battery keeps the floor.
+#
+# exit: 0 applied · 1 no node
+
+set -euo pipefail
+
+GT=$(ls -d /sys/class/drm/card*/gt/gt0 2>/dev/null | head -1)
+[[ -n "$GT" && -w "$GT/rps_min_freq_mhz" ]] || {
+    echo "honor-gpu-minfreq-apply: no writable gt0/rps_min_freq_mhz" >&2
+    exit 1
+}
+
+AC=0
+for f in /sys/class/power_supply/A*/online; do
+    [ "$(cat "$f" 2>/dev/null)" = "1" ] && AC=1
+done
+
+if [ "$AC" = "1" ]; then
+    printf '%s\n' "$(<"$GT/rps_max_freq_mhz")" > "$GT/rps_min_freq_mhz"
+else
+    printf '800\n' > "$GT/rps_min_freq_mhz"
+fi
+
+printf 'ac=%s min=%s max=%s\n' "$AC" \
+    "$(<"$GT/rps_min_freq_mhz")" "$(<"$GT/rps_max_freq_mhz")"

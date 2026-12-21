@@ -1,2 +1,9 @@
 # eDP refresh policy (60 Hz battery / 120 Hz AC) on power events
 ACTION=="change", SUBSYSTEM=="power_supply", RUN+="/usr/local/bin/honor-edp-refresh-udev"
+
+# iGPU RPS minimum frequency on the same power events: boost (min = max) on
+# AC, floor on battery. Same trigger as the refresh policy — power_supply
+# change covers plug/unplug — so one rule file owns both. The script is a
+# root oneshot (sudoers.d/80-honor-gpu-minfreq whitelists boost/floor); it
+# runs here directly, no session needed.
+ACTION=="change", SUBSYSTEM=="power_supply", RUN+="/usr/local/bin/honor-gpu-minfreq-apply"

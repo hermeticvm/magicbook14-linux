@@ -1,0 +1,11 @@
+[Unit]
+Description=Apply iGPU RPS minimum for the current power source (AC boost / battery floor)
+After=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/honor-gpu-minfreq-apply
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
