@@ -1,0 +1,53 @@
+#!/bin/bash
+# omp-speech — keep omp's speech worker (on-device TTS, phonon-31m via
+# OpenVINO) off the battery budget.
+#
+#   omp-speech            apply the policy for the current power source
+#   omp-speech status     report AC state and worker presence
+#
+# Why: measured 2026-12-23 — `omp __omp_worker_tts` burned 3 h 18 m of CPU
+# in 3 h 19 m of wall time (one core pinned, 48 OpenVINO threads) while
+# sitting idle with nothing to synthesize; it was a large share of the
+# ~15-20 W battery drain during a quiet desktop session. The daemon
+# respawns the worker on demand (it came back within a minute of the kill
+# when a session asked for speech), so killing it costs nothing except a
+# one-time model load on the next spoken reply.
+#
+# Policy: kill the worker on battery, leave it alone on AC.
+#
+# Applied at login (user/autostart/), on power_supply udev events
+# (system/bin/honor-edp-refresh-udev bridges plug/unplug here), and by
+# user/systemd-user/omp-speech.{service,timer} — a 60 s reconciliation
+# timer, same pattern as edp-refresh.
+#
+# No-op when the policy already matches: power_supply events fire often
+# (battery capacity polls), and the worker check is a pgrep either way.
+# Logs to the journal (udev RUN output is discarded): logger -t omp-speech.
+set -u
+
+AC=0
+for f in /sys/class/power_supply/A*/online; do
+    [ "$(cat "$f" 2>/dev/null)" = "1" ] && AC=1
+done
+
+worker_pid() { pgrep -f '__omp_worker_tts' 2>/dev/null | head -1; }
+
+log() { logger -t omp-speech -p user.info -- "$*" 2>/dev/null || true; }
+
+case "${1:-apply}" in
+    status)
+        pid=$(worker_pid)
+        printf 'ac=%s worker=%s\n' "$AC" "${pid:-none}"
+        ;;
+    apply | *)
+        pid=$(worker_pid)
+        if [ "$AC" = "1" ]; then
+            # AC: speech worker allowed to live.
+            exit 0
+        fi
+        # Battery: the worker has no business holding a core.
+        if [ -n "$pid" ]; then
+            kill "$pid" 2>/dev/null && log "battery: killed idle speech worker pid=$pid"
+        fi
+        ;;
+esac

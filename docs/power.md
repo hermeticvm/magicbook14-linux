@@ -99,6 +99,19 @@ trickle; harmless but worth knowing when reading the meter.
   end of the trade, and it is already the daily state.
 - `99-omarchy-audio-powersave.conf` (`system/modprobe/`): HDA codec power-save
   timeout - free, silent on this board (no hiss).
+- **omp speech worker off on battery** (`user/local-bin/omp-speech`) -
+  measured 2026-12-23: `omp __omp_worker_tts` (on-device TTS, phonon-31m
+  via OpenVINO, 48 threads) burned **3 h 18 m of CPU in 3 h 19 m of wall
+  time** while idle with nothing to synthesize - a full core held for the
+  whole of a quiet desktop session, a large share of the ~15-20 W drain.
+  Policy: kill it on battery, leave it on AC; the omp daemon respawns the
+  worker on demand (verified: came back within a minute of the kill when
+  a session asked for speech), so the cost of killing is one model load on
+  the next spoken reply. Wired like the refresh policy: autostart
+  (`user/autostart/omp-speech.desktop`), the power_supply udev bridge
+  (`system/bin/honor-edp-refresh-udev`), and a 60 s reconciliation timer
+  (`user/systemd-user/omp-speech.{service,timer}`); no-op when the policy
+  already matches, journal-logged (`logger -t omp-speech`).
 
 ## CPU power envelope: measured - nothing left to take (2026-10-16)
 

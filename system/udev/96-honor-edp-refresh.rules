@@ -1,5 +1,7 @@
 # eDP refresh policy (60 Hz battery / 120 Hz AC) on power events
 ACTION=="change", SUBSYSTEM=="power_supply", RUN+="/usr/local/bin/honor-edp-refresh-udev"
+# (honor-edp-refresh-udev also bridges the omp speech policy — speech
+# worker off on battery — see user/local-bin/omp-speech.)
 
 # iGPU RPS minimum frequency on the same power events: boost (min = max) on
 # AC, floor on battery. Same trigger as the refresh policy — power_supply

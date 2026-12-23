@@ -1,0 +1,8 @@
+[Unit]
+Description=omp speech policy reconciliation (speech worker off on battery)
+# Runs omp-speech, which no-ops when the policy already matches
+# (see ~/.local/bin/omp-speech).
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/omp-speech

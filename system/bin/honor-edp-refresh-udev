@@ -8,3 +8,7 @@ TARGET_USER="${TARGET_USER:-dh}"
 pgrep -u "$TARGET_USER" Hyprland >/dev/null 2>&1 || exit 0
 sleep 1
 runuser -u "$TARGET_USER" -- "$(getent passwd "$TARGET_USER" | cut -d: -f6)/.local/bin/edp-refresh"
+
+# Same trigger, second policy: omp speech worker off on battery
+# (user/local-bin/omp-speech in this repo).
+runuser -u "$TARGET_USER" -- "$(getent passwd "$TARGET_USER" | cut -d: -f6)/.local/bin/omp-speech"

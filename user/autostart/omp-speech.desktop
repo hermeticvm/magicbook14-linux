@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=omp speech policy (worker off on battery)
+Comment=Kills omp's idle TTS worker when on battery; udev re-applies on plug events
+Exec=/home/dh/.local/bin/omp-speech
+Terminal=false
+Categories=Utility;
+StartupNotify=false
+X-GNOME-Autostart-enabled=true
