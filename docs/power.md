@@ -18,7 +18,14 @@ LPI (low-power idle), SoC (system-on-chip), PD (USB Power Delivery).
 | Idle, screen on, bright | ~8.6 W |
 | Screensaver floor (lock+dim) | ~5.3 W |
 | **Suspended, charging** | **46 W** ← odd one |
-| Suspended, battery | (parked: not yet re-measured) |
+| Suspended, battery | **~0.37 W** (1.3 %/h, 2026-12-22) ← s2idle is fine |
+
+Suspended-on-battery (2026-12-22): `rtcwake -m mem -s 600`, 547 s of s2idle,
+fuel-gauge delta 14,000 µAh ≈ 92 mW → **~0.37 W, ~1.3 %/hour** (~75 h of
+suspend on a full pack). Overnight (13 h) costs ~17 %; a weekend ~62 %.
+s2idle needs no hibernate fallback for drain. Note the 547 s window ended
+early (a lid/key event, not the RTC alarm) - the delta is proportional, so
+the rate stands.
 
 NOTE: The table above was measured before DSC was enabled (display doc);
 the DSC engine's idle cost at 60 Hz is not yet re-measured - expect a
@@ -130,8 +137,17 @@ Two gates, only one of them real:
    been reported locked this way since 12th gen, with MSI and ASUS documenting
    the same gate on their own boards.
 
-The two-minute test, **not yet run on this board** - the conclusion above is
-from the documented behaviour of the gate, not a local measurement:
+The two-minute test, **run on this board 2026-12-22** — `msr-tools` installed,
+`wrmsr 0x150 0x00460021` then `rdmsr 0x150`:
+
+```
+msr: Write to unrecognized MSR 0x150 by wrmsr (pid: ...), tainting CPU_OUT_OF_SPEC.
+rdmsr 0x150 -> 0
+```
+
+The write is accepted (kernel taints, exactly the predicted `unrecognized MSR`
+message) but reads back 0 — the firmware drops it. The gate is locked here too,
+locally measured, not just inferred from the documented behaviour.
 
 ```sh
 sudo pacman -S --needed intel-undervolt msr-tools
